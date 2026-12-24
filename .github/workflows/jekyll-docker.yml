@@ -1,0 +1,76 @@
+
+  
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Validar e Compilar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório (Checkout)
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Preparar pasta de build (dist)
+        run: |
+          mkdir -p dist
+          if [ -f "index.html" ]; then
+            cp index.html dist/
+          fi
+          for item in assets img images css js src; do
+            if [ -d "$item" ]; then
+              cp -r "$item" dist/
+            fi
+          done
+          ls -la dist/
+
+      - name: Verificar integridade do index.html
+        run: |
+          if [ ! -f "dist/index.html" ]; then
+            echo "Erro: index.html não encontrado na raiz do repositório."
+            exit 1
+          fi
+          echo "Build validado com sucesso!"
+
+      - name: Enviar artefato compilado para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: dragaozinho-da-leitura-build
+          path: dist/
+
+      - name: Preparar artefato para o GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/
+
+  deploy:
+    name: Publicar no GitHub Pages
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Realizar Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
